@@ -37,7 +37,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -117,6 +116,7 @@ class AccesoIT {
     @Test
     void elEnlaceAbreUnaSesionDeAltaQueNoLeeNiEscribeDatos() throws Exception {
         Cookie sesion = entrarConEnlace(cuenta.primerAcceso());
+        Integer aguasAntes = jdbc.queryForObject("SELECT count(*) FROM agua", Integer.class);
 
         mockMvc.perform(get("/api/v1/agua").cookie(sesion)).andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/agua").cookie(sesion).with(csrf())
@@ -124,7 +124,7 @@ class AccesoIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"observadoEn\": \"2026-09-26T10:00:00Z\", \"mililitros\": 250}"))
                 .andExpect(status().isForbidden());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agua", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agua", Integer.class)).isEqualTo(aguasAntes);
     }
 
     @Test
@@ -150,7 +150,7 @@ class AccesoIT {
         String token = cuenta.primerAcceso();
         entrarConEnlace(token);
 
-        usarEnlace(token).andExpect(redirectedUrl("/login?error"));
+        usarEnlace(token).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -158,7 +158,7 @@ class AccesoIT {
         cuenta.crearSiNoExiste();
         jdbc.update("INSERT INTO one_time_tokens VALUES ('caducado', ?, now() - interval '1 minute')", CuentaPropietario.NOMBRE);
 
-        usarEnlace("caducado").andExpect(redirectedUrl("/login?error"));
+        usarEnlace("caducado").andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -166,8 +166,8 @@ class AccesoIT {
         String anterior = cuenta.primerAcceso();
         String nuevo = cuenta.primerAcceso();
 
-        usarEnlace(anterior).andExpect(redirectedUrl("/login?error"));
-        usarEnlace(nuevo).andExpect(redirectedUrl("/webauthn/register"));
+        usarEnlace(anterior).andExpect(status().isUnauthorized());
+        usarEnlace(nuevo).andExpect(status().isNoContent());
     }
 
     @Test
@@ -223,10 +223,10 @@ class AccesoIT {
         assertThat(cuenta.passkeys()).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM spring_session", Integer.class)).isZero();
         mockMvc.perform(get("/webauthn/register").cookie(sesionAnterior)).andExpect(status().isUnauthorized());
-        usarEnlace("anterior").andExpect(redirectedUrl("/login?error"));
+        usarEnlace("anterior").andExpect(status().isUnauthorized());
         // El propietario sigue siendo el mismo, y el enlace nuevo funciona.
         assertThat(cuenta.identificador()).contains(identificador);
-        usarEnlace(nuevo).andExpect(redirectedUrl("/webauthn/register"));
+        usarEnlace(nuevo).andExpect(status().isNoContent());
     }
 
     @Test
@@ -318,6 +318,40 @@ class AccesoIT {
         }
     }
 
+    // --- Lo que usa la pantalla (paso B) ---
+
+    @Test
+    void laSesionSeComprueba() throws Exception {
+        mockMvc.perform(get("/api/v1/sesion")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/sesion").with(propietario(cuenta, usuarios))).andExpect(status().isNoContent());
+        Cookie alta = entrarConEnlace(cuenta.primerAcceso());
+        mockMvc.perform(get("/api/v1/sesion").cookie(alta)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void laListaDePasskeysSoloDaLoQueNecesitaLaPantalla() throws Exception {
+        cuenta.crearSiNoExiste();
+        registrarPasskeyFalsa("pk-1");
+        registrarPasskeyFalsa("pk-2");
+
+        mockMvc.perform(get("/api/v1/passkeys").with(propietario(cuenta, usuarios)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value("pk-1"))
+                .andExpect(jsonPath("$[0].etiqueta").value("prueba"))
+                .andExpect(jsonPath("$[0].creada").exists())
+                .andExpect(jsonPath("$[0].publicKey").doesNotExist());
+    }
+
+    @Test
+    void salirCierraLaSesion() throws Exception {
+        Cookie sesion = entrarConEnlace(cuenta.primerAcceso());
+
+        mockMvc.perform(post("/logout").cookie(sesion).with(csrf())).andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM spring_session", Integer.class)).isZero();
+    }
+
     // --- Un solo propietario (L-12) ---
 
     @Test
@@ -353,7 +387,7 @@ class AccesoIT {
 
     // Usa el enlace y devuelve la cookie de la sesión de alta que abre.
     private Cookie entrarConEnlace(String token) throws Exception {
-        MvcResult resultado = usarEnlace(token).andExpect(redirectedUrl("/webauthn/register")).andReturn();
+        MvcResult resultado = usarEnlace(token).andExpect(status().isNoContent()).andReturn();
         Cookie sesion = resultado.getResponse().getCookie("SESSION");
         assertThat(sesion).isNotNull();
         return sesion;

@@ -46,12 +46,10 @@ class ComandoAcceso implements ApplicationRunner, ExitCodeGenerator {
             // El token va tras "#", que el navegador no envía al servidor ni a ningún proxy.
             System.out.printf("""
 
-                    Enlace de un solo uso, válido %d minutos:
+                    Enlace de un solo uso, válido %d minutos. Ábrelo en el navegador para registrar tu passkey:
                       %s/acceso#token=%s
-                    Mientras la pantalla no esté lista, pega este token en %s/login/ott:
-                      %s
 
-                    """, CuentaPropietario.VIGENCIA_ENLACE.toMinutes(), origen, token, origen, token);
+                    """, CuentaPropietario.VIGENCIA_ENLACE.toMinutes(), origen, token);
         } catch (IllegalStateException | IllegalArgumentException e) {
             System.err.println(e.getMessage());
             codigoDeSalida = 1;

@@ -1,5 +1,6 @@
 package io.github.canaritel.mitusalud.acceso;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
@@ -16,7 +17,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -49,6 +50,11 @@ class ConfiguracionSeguridad {
         AuthorizationManager<RequestAuthorizationContext> propietario = (autenticacion, contexto) ->
                 new AuthorizationDecision(cuenta.esSesionConPasskeyDelPropietario(autenticacion.get()));
 
+        // El token CSRF se carga en cada petición (no solo cuando alguien lo usa): así la cookie existe desde
+        // la primera respuesta y, tras entrar o salir, la siguiente respuesta ya trae el token nuevo.
+        CsrfTokenRequestAttributeHandler tokenCsrf = new CsrfTokenRequestAttributeHandler();
+        tokenCsrf.setCsrfRequestAttributeName(null);
+
         http
                 .authorizeHttpRequests(peticiones -> peticiones
                         .requestMatchers("/api/**").access(propietario)
@@ -66,7 +72,7 @@ class ConfiguracionSeguridad {
                 // necesita el token dentro de respuestas comprimidas; aquí viaja en la cookie.
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+                        .csrfTokenRequestHandler(tokenCsrf))
                 // Usa el bean Webauthn4JRelyingPartyOperations de abajo.
                 .webAuthn(Customizer.withDefaults())
                 .oneTimeTokenLogin(ott -> ott
@@ -75,8 +81,10 @@ class ConfiguracionSeguridad {
                         // La web nunca genera tokens: solo el comando "acceso", en el servidor.
                         .generateRequestResolver(peticion -> null)
                         .tokenGenerationSuccessHandler((peticion, respuesta, token) -> respuesta.sendError(404))
-                        // Tras usar el enlace, directo a registrar la passkey.
-                        .successHandler(new SimpleUrlAuthenticationSuccessHandler("/webauthn/register")))
+                        // La pantalla React usa el enlace con fetch: responde con un código, sin redirecciones.
+                        .successHandler((peticion, respuesta, autenticacion) -> respuesta.setStatus(HttpServletResponse.SC_NO_CONTENT))
+                        .failureHandler((peticion, respuesta, error) -> respuesta.sendError(HttpServletResponse.SC_UNAUTHORIZED)))
+                .logout(salir -> salir.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 // La API responde 401 sin sesión, en vez de redirigir a la página de entrada.
                 .exceptionHandling(errores -> errores.defaultAuthenticationEntryPointFor(
                         new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),

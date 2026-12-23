@@ -62,8 +62,13 @@ li {
   gap: 0.5rem;
 }
 
-.acciones input {
+.acciones input[type='number'] {
   width: 6rem;
+}
+
+.acciones input:not([type='number']) {
+  flex: 1;
+  min-width: 10rem;
 }
 
 button,
@@ -79,4 +84,25 @@ input {
 .pendiente.sin-confirmar,
 .pendiente.rechazado {
   color: light-dark(#b3261e, #ff8a80);
+}
+
+/* Cabecera con las acciones de la sesión (Mis passkeys, Salir). */
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cabecera nav {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Aviso para entrar con passkey. */
+.aviso-sesion {
+  padding: 1rem;
+  border: 1px solid light-dark(#ddd, #444);
+  border-radius: 0.5rem;
 }

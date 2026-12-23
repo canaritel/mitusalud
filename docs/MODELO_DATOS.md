@@ -18,7 +18,7 @@ Peso (V2), agua (V3) y energía (V4) siguen estas decisiones.
 | 1 | Tablas: `observation` común + una tabla de detalle por tipo, con FK compuesta `(observation_id, type)` |
 | 1b | Mapeo Java: **una sola implementación**, herencia `JOINED`. Validado: guarda ambas filas y Hibernate no envía `peso.type`. La comprobación de `@Version` sobre cambios solo del detalle se hará con la edición (pieza 6); las tablas son iguales con uno a uno, así que un cambio de mapeo no requeriría migración |
 | 2 | Identificadores UUID v7 generados con Hibernate; cronología por `observed_at` con `id` de desempate |
-| 3 | Sin `owner_id` en los datos; `OwnerAccount` (V6) con el identificador interno de las passkeys como frontera de autorización. Pruebas de acceso en `AccesoIT`. Implementado en el backend; las pantallas propias llegan después |
+| 3 | Sin `owner_id` en los datos; `OwnerAccount` (V6) con el identificador interno de las passkeys como frontera de autorización. Pruebas de acceso en `AccesoIT`. Implementado, con pantallas propias |
 | 4 (mínima) | Creación de agua idempotente: cabecera `Idempotency-Key` (UUID) obligatoria y columna `observation.idempotency_key` con `UNIQUE` (V5). Ver "Versión mínima implementada" en la pieza 4 |
 | 7 | Solo unidades canónicas (`kilos` con 2 decimales, `mililitros` enteros, `nivel` entero de 1 a 5), sin redondeos silenciosos |
 | 7b | Texto libre (nota de la energía): opcional y en la tabla de detalle de su tipo; hasta 500 unidades UTF-16 en la API y 500 caracteres en PostgreSQL; en blanco se guarda como `NULL`; el carácter nulo y las mitades sueltas de emoji se rechazan con 400, sin cambios silenciosos |

@@ -12,7 +12,10 @@ import org.springframework.security.web.webauthn.management.PublicKeyCredentialU
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -121,6 +124,21 @@ public class CuentaPropietario {
                 SELECT count(*) FROM user_credentials c JOIN owner_account o ON o.user_handle = c.user_entity_user_id
                 """, Integer.class);
         return total == null ? 0 : total;
+    }
+
+    // Las passkeys del propietario, de la más antigua a la más reciente. Solo lo que necesita la pantalla:
+    // nunca la clave pública ni los datos de atestación.
+    public List<PasskeySalida> listarPasskeys() {
+        return jdbc.query("""
+                SELECT c.credential_id, c.label, c.created, c.last_used
+                FROM user_credentials c JOIN owner_account o ON o.user_handle = c.user_entity_user_id
+                ORDER BY c.created, c.credential_id""",
+                (fila, numero) -> new PasskeySalida(fila.getString(1), fila.getString(2),
+                        instante(fila.getTimestamp(3)), instante(fila.getTimestamp(4))));
+    }
+
+    private static Instant instante(Timestamp momento) {
+        return momento == null ? null : momento.toInstant();
     }
 
     // Solo hay un propietario: cerrar todas las sesiones es borrar todas las filas de Spring Session.
